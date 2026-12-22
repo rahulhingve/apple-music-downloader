@@ -1,17 +1,24 @@
 package wrapper
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"amdl/internal/config"
 
 	amcore "github.com/SyngUp/amcore-hiro-go"
 	"github.com/SyngUp/amcore-hiro-go/account"
 	"github.com/SyngUp/amcore-hiro-go/ampapi"
 	"github.com/SyngUp/amcore-hiro-go/fairplay"
+	amwrapper "github.com/SyngUp/amcore-hiro-go/wrapper"
 )
 
 func TestProbeAccountHonorsSelectorAndHealth(t *testing.T) {
@@ -139,5 +146,79 @@ func TestDRMHTTPClientUsesConfiguredOrBoundedDefault(t *testing.T) {
 	c := &Client{httpClient: custom}
 	if got := c.HTTPClient(); got != custom {
 		t.Fatalf("configured HTTPClient = %p, want %p", got, custom)
+	}
+}
+
+func TestRemoteWrapperWebPlaybackAndLicense(t *testing.T) {
+	t.Parallel()
+	var gotDRMType, gotAuth string
+	wantLic := []byte("<PlayReadyLicense>ok</PlayReadyLicense>")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/status":
+			_, _ = w.Write([]byte(`{"code":0,"msg":"OK","data":{"ready":true,"regions":["us","in"]}}`))
+		case "/webplayback":
+			if r.URL.Query().Get("adamId") != "1767511518" {
+				_, _ = w.Write([]byte(`{"code":404,"msg":"not found"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"code":0,"msg":"SUCCESS","data":{"adamId":"1767511518","m3u8":"https://mvod.example/master.m3u8"}}`))
+		case "/license":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			gotDRMType = body["drm-type"]
+			resp := map[string]any{
+				"code": 0,
+				"msg":  "SUCCESS",
+				"data": map[string]string{
+					"license": base64.StdEncoding.EncodeToString(wantLic),
+				},
+			}
+			_ = json.NewEncoder(w).Encode(resp)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	rc, err := amwrapper.NewClient(amwrapper.Config{Address: srv.URL, Token: "secret-tok"})
+	if err != nil {
+		t.Fatalf("amwrapper.NewClient: %v", err)
+	}
+	t.Cleanup(func() { _ = rc.Close() })
+
+	c := &Client{
+		httpClient: srv.Client(),
+		remote:     rc,
+		remoteCfg:  config.WrapperConfig{Address: srv.URL, Token: "secret-tok"},
+	}
+
+	if !c.HasReadyAccount() {
+		t.Fatal("HasReadyAccount = false with remote wrapper configured")
+	}
+	if c.HasFairPlayMVKey() {
+		t.Fatal("HasFairPlayMVKey = true with remote-only wrapper")
+	}
+	_, sf := c.ProbeAccount(t.Context())
+	if sf != "us" {
+		t.Fatalf("ProbeAccount region = %q, want us", sf)
+	}
+
+	vid, err := c.WebPlaybackMusicVideo(t.Context(), "1767511518")
+	if err != nil || vid.HLSPlaylistURL != "https://mvod.example/master.m3u8" {
+		t.Fatalf("WebPlaybackMusicVideo = (%+v, %v)", vid, err)
+	}
+	if gotAuth != "Bearer secret-tok" {
+		t.Fatalf("Authorization = %q, want Bearer secret-tok", gotAuth)
+	}
+
+	lic, err := c.AcquireDRMLicense(t.Context(), "1767511518", ampapi.KeySystemPlayReady, "data:text/plain;base64,AAAA", []byte("challenge-xml"))
+	if err != nil || !bytes.Equal(lic, wantLic) {
+		t.Fatalf("AcquireDRMLicense = (%q, %v), want %q", lic, err, wantLic)
+	}
+	if gotDRMType != "pr" {
+		t.Fatalf("drm-type = %q, want pr", gotDRMType)
 	}
 }

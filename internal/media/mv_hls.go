@@ -50,6 +50,9 @@ func (d *Downloader) fairPlayProviderFor(ctx context.Context) (fairPlayMVKeyProv
 	if live == nil {
 		return nil, false
 	}
+	if checker, ok := live.(interface{ HasFairPlayMVKey() bool }); ok && !checker.HasFairPlayMVKey() {
+		return nil, false
+	}
 	fp, ok := live.(fairPlayMVKeyProvider)
 	if !ok || !live.HasReadyAccount() {
 		return nil, false
