@@ -1,5 +1,7 @@
 package config
 
+import "slices"
+
 // DownloadOverrides holds the per-add quality choices. An add may attach one;
 // it is stored on the record (and on a station run) and applied over the
 // runtime config each time a run starts, so it survives retries and restarts
@@ -21,16 +23,19 @@ package config
 // like an empty download.quality_priority. Rows stored before the other keys
 // were removed (force_overwrite among them) decode with those keys ignored.
 type DownloadOverrides struct {
-	QualityPriority        *[]string `json:"quality_priority,omitempty"`
-	CodecAlternative       *bool     `json:"codec_alternative,omitempty"`
-	ALACMaxSampleRate      *int      `json:"alac_max_sample_rate,omitempty"`
-	ALACMaxBitDepth        *int      `json:"alac_max_bit_depth,omitempty"`
-	LosslessFormat         *string   `json:"lossless_format,omitempty"`
-	FLACCompressionLevel   *int      `json:"flac_compression_level,omitempty"`
-	MusicVideoQuality      *string   `json:"music_video_quality,omitempty"`
-	MusicVideoCodec        *string   `json:"music_video_codec,omitempty"`
-	MusicVideoDynamicRange *string   `json:"music_video_dynamic_range,omitempty"`
-	MusicVideoAudio        *string   `json:"music_video_audio,omitempty"`
+	QualityPriority          *[]string `json:"quality_priority,omitempty"`
+	CodecAlternative         *bool     `json:"codec_alternative,omitempty"`
+	ALACMaxSampleRate        *int      `json:"alac_max_sample_rate,omitempty"`
+	ALACMaxBitDepth          *int      `json:"alac_max_bit_depth,omitempty"`
+	LosslessFormat           *string   `json:"lossless_format,omitempty"`
+	FLACCompressionLevel     *int      `json:"flac_compression_level,omitempty"`
+	MusicVideoQuality        *string   `json:"music_video_quality,omitempty"`
+	MusicVideoCodec          *string   `json:"music_video_codec,omitempty"`
+	MusicVideoDynamicRange   *string   `json:"music_video_dynamic_range,omitempty"`
+	MusicVideoAudio          *string   `json:"music_video_audio,omitempty"`
+	MusicVideoEmbedSubtitles *bool     `json:"music_video_embed_subtitles,omitempty"`
+	MusicVideoSubtitleFiles  *[]string `json:"music_video_subtitle_files,omitempty"`
+	EmbedCover               *bool     `json:"embed_cover,omitempty"`
 }
 
 // Apply returns base with every non-nil override substituted. Nil-safe: a nil
@@ -69,6 +74,15 @@ func (o *DownloadOverrides) Apply(base Config) Config {
 	}
 	if o.MusicVideoAudio != nil {
 		d.MusicVideoAudio = *o.MusicVideoAudio
+	}
+	if o.MusicVideoEmbedSubtitles != nil {
+		d.MusicVideoEmbedSubtitles = *o.MusicVideoEmbedSubtitles
+	}
+	if o.MusicVideoSubtitleFiles != nil {
+		d.MusicVideoSubtitleFiles = slices.Clone(*o.MusicVideoSubtitleFiles)
+	}
+	if o.EmbedCover != nil {
+		d.EmbedCover = *o.EmbedCover
 	}
 	normalizeMusicVideoOptions(d)
 	return base

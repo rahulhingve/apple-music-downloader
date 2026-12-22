@@ -47,7 +47,7 @@ func TestDownloadOverridesApplyMergesOnlySetFields(t *testing.T) {
 func TestDownloadOverridesIgnoreRemovedKeysInPersistedJSON(t *testing.T) {
 	t.Parallel()
 	stored := `{"media_user_token":"old-token","hooks":["notify"],"downloads_dir":"/elsewhere","temp_dir":"/elsewhere/tmp",` +
-		`"song_path_format":"{SongName}","embed_cover":false,"lyrics_extras":[],"max_attempts":99,"check_integrity":false,` +
+		`"song_path_format":"{SongName}","save_album_cover":false,"lyrics_extras":[],"max_attempts":99,"check_integrity":false,` +
 		`"memory_mode":"high","max_parallel_tracks":64,"force_overwrite":true,"codec_alternative":false}`
 	var overrides DownloadOverrides
 	if err := json.Unmarshal([]byte(stored), &overrides); err != nil {
@@ -110,6 +110,24 @@ func TestDownloadOverridesApplyValidated(t *testing.T) {
 	badLevel := 9
 	if _, err := (&DownloadOverrides{FLACCompressionLevel: &badLevel}).ApplyValidated(Default()); err == nil || !strings.Contains(err.Error(), "flac_compression_level") {
 		t.Fatalf("invalid flac_compression_level error = %v, want flac_compression_level error", err)
+	}
+	embedCC := false
+	embedCov := false
+	subFiles := []string{"srt", "vtt"}
+	gotMV, err := (&DownloadOverrides{
+		MusicVideoEmbedSubtitles: &embedCC,
+		MusicVideoSubtitleFiles:  &subFiles,
+		EmbedCover:               &embedCov,
+	}).ApplyValidated(Default())
+	if err != nil {
+		t.Fatalf("valid MV subtitle/cover overrides rejected: %v", err)
+	}
+	if gotMV.Download.MusicVideoEmbedSubtitles || gotMV.Download.EmbedCover || !reflect.DeepEqual(gotMV.Download.MusicVideoSubtitleFiles, []string{"srt", "vtt"}) {
+		t.Fatalf("MV subtitle/cover overrides not applied: %+v", gotMV.Download)
+	}
+	badSub := []string{"ass"}
+	if _, err := (&DownloadOverrides{MusicVideoSubtitleFiles: &badSub}).ApplyValidated(Default()); err == nil || !strings.Contains(err.Error(), "music_video_subtitle_files") {
+		t.Fatalf("invalid music_video_subtitle_files error = %v, want validation error", err)
 	}
 }
 
@@ -189,42 +207,39 @@ func TestOverridesEmptyListSurvivesJSONRoundTrip(t *testing.T) {
 var overrideExclusions = map[string]bool{
 	"download.progress_event_interval_ms": true,
 	// Install settings that Settings changes for every job.
-	"download.max_attempts":                true,
-	"download.give_up_after_runs":          true,
-	"download.downloads_dir":               true,
-	"download.overwrite_existing":          true,
-	"download.library_path_format":         true,
-	"download.playlist_path_format":        true,
-	"download.station_path_format":         true,
-	"download.music_video_path_format":     true,
-	"download.disc_folder_format":          true,
-	"download.disabled_tags":               true,
-	"download.artist_separator":            true,
-	"download.temp_dir":                    true,
-	"download.cover_size":                  true,
-	"download.cover_format":                true,
-	"download.embed_cover":                 true,
-	"download.embed_cover_size":            true,
-	"download.embed_cover_format":          true,
-	"download.save_album_cover":            true,
-	"download.save_artist_cover":           true,
-	"download.save_playlist_cover":         true,
-	"download.motion_cover_files":          true,
-	"download.motion_cover_quality":        true,
-	"download.embed_lyrics":                true,
-	"download.lyrics_files":                true,
-	"download.lyrics_timing":               true,
-	"download.lyrics_file_timing":          true,
-	"download.lyrics_file_extras":          true,
-	"download.lyrics_extras":               true,
-	"download.check_integrity":             true,
-	"download.alac_escape_repair":          true,
-	"download.replaygain":                  true,
-	"download.media_cdn_auto":              true,
-	"download.media_cdn_ip":                true,
-	"download.radio_duration_seconds":      true,
-	"download.music_video_embed_subtitles": true,
-	"download.music_video_subtitle_files":  true,
+	"download.max_attempts":            true,
+	"download.give_up_after_runs":      true,
+	"download.downloads_dir":           true,
+	"download.overwrite_existing":      true,
+	"download.library_path_format":     true,
+	"download.playlist_path_format":    true,
+	"download.station_path_format":     true,
+	"download.music_video_path_format": true,
+	"download.disc_folder_format":      true,
+	"download.disabled_tags":           true,
+	"download.artist_separator":        true,
+	"download.temp_dir":                true,
+	"download.cover_size":              true,
+	"download.cover_format":            true,
+	"download.embed_cover_size":        true,
+	"download.embed_cover_format":      true,
+	"download.save_album_cover":        true,
+	"download.save_artist_cover":       true,
+	"download.save_playlist_cover":     true,
+	"download.motion_cover_files":      true,
+	"download.motion_cover_quality":    true,
+	"download.embed_lyrics":            true,
+	"download.lyrics_files":            true,
+	"download.lyrics_timing":           true,
+	"download.lyrics_file_timing":      true,
+	"download.lyrics_file_extras":      true,
+	"download.lyrics_extras":           true,
+	"download.check_integrity":         true,
+	"download.alac_escape_repair":      true,
+	"download.replaygain":              true,
+	"download.media_cdn_auto":          true,
+	"download.media_cdn_ip":            true,
+	"download.radio_duration_seconds":  true,
 	// Restart keys, so never runtime; listed to keep the godoc's list whole.
 	"download.max_running_jobs":       true,
 	"download.max_parallel_downloads": true,

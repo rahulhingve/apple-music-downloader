@@ -6958,6 +6958,15 @@ components:
         music_video_audio:
           type: string
           enum: [aac, atmos, ac3]
+        music_video_embed_subtitles:
+          type: boolean
+        music_video_subtitle_files:
+          type: array
+          items:
+            type: string
+            enum: [srt, vtt]
+        embed_cover:
+          type: boolean
     RuntimeConfig:
       type: object
       description: >-

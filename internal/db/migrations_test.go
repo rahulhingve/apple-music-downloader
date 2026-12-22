@@ -305,7 +305,8 @@ func TestOpenMigrates1xDatabasePreservingRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if failed.CompletedItems != 1 || failed.SkippedItems != 1 || failed.FailedItems != 1 || failed.CancelledItems != 0 || failed.Overrides != nil {
+	if failed.CompletedItems != 1 || failed.SkippedItems != 1 || failed.FailedItems != 1 || failed.CancelledItems != 0 ||
+		failed.Overrides == nil || failed.Overrides.EmbedCover == nil || *failed.Overrides.EmbedCover {
 		t.Errorf("j-failed = %+v", failed)
 	}
 	running, err := store.GetJob(ctx, "j-running")
