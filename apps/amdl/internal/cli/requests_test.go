@@ -93,6 +93,8 @@ func TestCommandsSendTheirRequests(t *testing.T) {
 			want: []string{`POST /api/v1/downloads {"include":"singles","urls":["https://music.apple.com/us/artist/x/1"]}`}},
 		{args: []string{"download", "https://music.apple.com/us/artist/x/1", "--include", "music_videos"}, answer: pending,
 			want: []string{`POST /api/v1/downloads {"include":"music_videos","urls":["https://music.apple.com/us/artist/x/1"]}`}},
+		{args: []string{"download", "https://music.apple.com/us/music-video/x/1", "--video-quality", "2160p", "--video-codec", "hevc", "--video-range", "dv", "--video-audio", "atmos"}, answer: pending,
+			want: []string{`POST /api/v1/downloads {"overrides":{"music_video_audio":"atmos","music_video_codec":"hevc","music_video_dynamic_range":"dv","music_video_quality":"2160p"},"urls":["https://music.apple.com/us/music-video/x/1"]}`}},
 		// Refused before anything is sent.
 		{args: []string{"download", "https://music.apple.com/us/artist/x/1", "--include", "eps"}},
 		{args: []string{"library", "check", "--kind", "albums", "--id", "1"},

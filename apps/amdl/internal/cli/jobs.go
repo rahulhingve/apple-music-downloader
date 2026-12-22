@@ -68,6 +68,9 @@ func downloadCmd(fs *flag.FlagSet) func(e *env, args []string) error {
 	sampleRate := fs.Int("max-sample-rate", 0, "highest ALAC sample rate in Hz (download.alac_max_sample_rate)")
 	bitDepth := fs.Int("max-bit-depth", 0, "highest ALAC bit depth (download.alac_max_bit_depth)")
 	videoQuality := fs.String("video-quality", "", "maximum music video resolution: 2160p, 1080p, 720p, 480p or sd (download.music_video_quality)")
+	videoCodec := fs.String("video-codec", "", "preferred music video codec: hevc or h264 (download.music_video_codec)")
+	videoRange := fs.String("video-range", "", "preferred music video dynamic range: hdr, dv or sdr (download.music_video_dynamic_range)")
+	videoAudio := fs.String("video-audio", "", "music video audio track: aac, atmos or ac3 (download.music_video_audio)")
 	include := fs.String("include", "", "an artist link's releases: all (default), albums, singles, live, compilations, appears_on, music_videos or raw")
 	wait := fs.Bool("wait", false, "wait until every job finishes and print them")
 	watch := fs.Bool("watch", false, "stream the jobs' events as NDJSON until they finish")
@@ -96,6 +99,15 @@ func downloadCmd(fs *flag.FlagSet) func(e *env, args []string) error {
 		}
 		if *videoQuality != "" {
 			overrides["music_video_quality"] = *videoQuality
+		}
+		if *videoCodec != "" {
+			overrides["music_video_codec"] = *videoCodec
+		}
+		if *videoRange != "" {
+			overrides["music_video_dynamic_range"] = *videoRange
+		}
+		if *videoAudio != "" {
+			overrides["music_video_audio"] = *videoAudio
 		}
 		body := map[string]any{"urls": urls}
 		if len(overrides) > 0 {

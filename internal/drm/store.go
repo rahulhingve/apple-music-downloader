@@ -20,26 +20,28 @@ import (
 const indexFileName = "index.json"
 
 type persistedIndex struct {
-	Version     int          `json:"version"`
-	Credentials []Credential `json:"credentials"`
+	Version       int          `json:"version"`
+	BuiltinSeeded bool         `json:"builtin_seeded,omitempty"`
+	Credentials   []Credential `json:"credentials"`
 }
 
 // Store manages the prioritized pool of up to MaxCredentials PlayReady (.prd)
 // and Widevine (.wvd) device credentials in a private directory (0700/0600) or
 // purely in memory (NewMemoryStore).
 type Store struct {
-	mu       sync.RWMutex
-	dir      string
-	creds    []Credential
-	memBlobs map[string][]byte
-	live     ProbeProvider
-	probes   map[probeKey]string
-	now      func() time.Time
-	loaded   map[string]LoadedDevice
-	refresh  map[string]time.Time
-	stop     context.CancelFunc
-	closed   bool
-	workers  sync.WaitGroup
+	mu            sync.RWMutex
+	dir           string
+	creds         []Credential
+	builtinSeeded bool
+	memBlobs      map[string][]byte
+	live          ProbeProvider
+	probes        map[probeKey]string
+	now           func() time.Time
+	loaded        map[string]LoadedDevice
+	refresh       map[string]time.Time
+	stop          context.CancelFunc
+	closed        bool
+	workers       sync.WaitGroup
 }
 
 // NewStore opens or initializes a file-backed DRM credential store rooted at dir.
@@ -107,7 +109,58 @@ func (s *Store) load() error {
 		}
 		valid = append(valid, c)
 	}
+	s.builtinSeeded = idx.BuiltinSeeded
 	s.creds = normalizeCredentialOrder(valid)
+	return nil
+}
+
+// EnsureBuiltinPlayReady seeds the bundled puppyready PlayReady SL3000 device
+// into the store once per installation so 2160p/HDR/Dolby Vision HLS music
+// video downloads work out of the box. Subsequent restarts respect user
+// deletions, reordering, or disabling because BuiltinSeeded is persisted in
+// index.json.
+func (s *Store) EnsureBuiltinPlayReady() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.builtinSeeded {
+		return nil
+	}
+	raw, err := DefaultPlayReadyBlob()
+	if err != nil {
+		return err
+	}
+	parsed, err := ParseAndValidate(BuiltinPuppyReadyFileName, raw, s.now())
+	if err != nil {
+		return fmt.Errorf("drm: validate built-in puppyready device: %w", err)
+	}
+	for _, existing := range s.creds {
+		if existing.Fingerprint == parsed.meta.Fingerprint {
+			s.builtinSeeded = true
+			return s.writeIndexLocked(s.creds)
+		}
+	}
+	if len(s.creds) >= MaxCredentials {
+		s.builtinSeeded = true
+		return s.writeIndexLocked(s.creds)
+	}
+	id, err := newCredentialID()
+	if err != nil {
+		return err
+	}
+	parsed.meta.ID = id
+	if err := s.writeBlobLocked(id, parsed.meta.Kind, raw); err != nil {
+		return err
+	}
+	next := normalizeCredentialOrder(append(slices.Clone(s.creds), parsed.meta))
+	prevSeeded := s.builtinSeeded
+	s.builtinSeeded = true
+	if err := s.writeIndexLocked(next); err != nil {
+		s.builtinSeeded = prevSeeded
+		s.removeBlobLocked(id, parsed.meta.Kind)
+		return err
+	}
+	s.creds = next
+	s.loaded = nil
 	return nil
 }
 
@@ -503,7 +556,11 @@ func (s *Store) writeIndexLocked(creds []Credential) error {
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return fmt.Errorf("drm: create dir: %w", err)
 	}
-	raw, err := json.MarshalIndent(persistedIndex{Version: 1, Credentials: creds}, "", "  ")
+	raw, err := json.MarshalIndent(persistedIndex{
+		Version:       1,
+		BuiltinSeeded: s.builtinSeeded,
+		Credentials:   creds,
+	}, "", "  ")
 	if err != nil {
 		return err
 	}

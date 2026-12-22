@@ -654,13 +654,16 @@ var (
 
 var customSchemas = map[string]map[string]any{
 	"start_download": obj(map[string]any{
-		"urls":                withDescription(strs, "Apple Music links: songs, albums, playlists, stations, artists or music videos, such as the url of a search hit."),
-		"include":             withDescription(map[string]any{"type": "string", "enum": []string{"all", "albums", "singles", "live", "compilations", "appears_on", "music_videos", "raw"}}, "For an artist link, which Apple Music shelf to download: all (default, the four primary shelves excluding appears_on), albums, singles, live, compilations, appears_on, music_videos, or raw (Apple's unfiltered /artists/{id}/albums list including alternate editions and guest credits)."),
-		"codec_priority":      withDescription(strs, "Codec order for this download, such as [\"alac\",\"aac\"]; omit for the server's setting."),
-		"codec_fallback":      withDescription(toggle, "Fall back to the next codec when one is unavailable; omit for the server's setting."),
-		"max_sample_rate":     map[string]any{"type": "integer", "description": "Highest ALAC sample rate in Hz."},
-		"max_bit_depth":       map[string]any{"type": "integer", "description": "Highest ALAC bit depth."},
-		"music_video_quality": withDescription(map[string]any{"type": "string", "enum": []string{"2160p", "1080p", "720p", "480p", "sd"}}, "Maximum music video resolution tier (2160p, 1080p, 720p, 480p, sd); omit for the server's setting."),
+		"urls":                      withDescription(strs, "Apple Music links: songs, albums, playlists, stations, artists or music videos, such as the url of a search hit."),
+		"include":                   withDescription(map[string]any{"type": "string", "enum": []string{"all", "albums", "singles", "live", "compilations", "appears_on", "music_videos", "raw"}}, "For an artist link, which Apple Music shelf to download: all (default, the four primary shelves excluding appears_on), albums, singles, live, compilations, appears_on, music_videos, or raw (Apple's unfiltered /artists/{id}/albums list including alternate editions and guest credits)."),
+		"codec_priority":            withDescription(strs, "Codec order for this download, such as [\"alac\",\"aac\"]; omit for the server's setting."),
+		"codec_fallback":            withDescription(toggle, "Fall back to the next codec when one is unavailable; omit for the server's setting."),
+		"max_sample_rate":           map[string]any{"type": "integer", "description": "Highest ALAC sample rate in Hz."},
+		"max_bit_depth":             map[string]any{"type": "integer", "description": "Highest ALAC bit depth."},
+		"music_video_quality":       withDescription(map[string]any{"type": "string", "enum": []string{"2160p", "1080p", "720p", "480p", "sd"}}, "Maximum music video resolution tier (2160p, 1080p, 720p, 480p, sd); omit for the server's setting."),
+		"music_video_codec":         withDescription(map[string]any{"type": "string", "enum": []string{"hevc", "h264"}}, "Preferred music video codec (hevc, h264); omit for the server's setting."),
+		"music_video_dynamic_range": withDescription(map[string]any{"type": "string", "enum": []string{"hdr", "dv", "sdr"}}, "Preferred music video dynamic range (hdr, dv, sdr); omit for the server's setting."),
+		"music_video_audio":         withDescription(map[string]any{"type": "string", "enum": []string{"aac", "atmos", "ac3"}}, "Music video audio track (aac, atmos, ac3); omit for the server's setting."),
 	}, "urls"),
 	"delete_job": obj(map[string]any{
 		"job_id": withDescription(str, "The finished job to delete; a record's run deletes its record."),
@@ -837,6 +840,15 @@ func (h handlers) startDownload(ctx context.Context, _ *mcp.CallToolRequest, arg
 	}
 	if v, _ := args["music_video_quality"].(string); v != "" {
 		overrides["music_video_quality"] = v
+	}
+	if v, _ := args["music_video_codec"].(string); v != "" {
+		overrides["music_video_codec"] = v
+	}
+	if v, _ := args["music_video_dynamic_range"].(string); v != "" {
+		overrides["music_video_dynamic_range"] = v
+	}
+	if v, _ := args["music_video_audio"].(string); v != "" {
+		overrides["music_video_audio"] = v
 	}
 	body := map[string]any{"urls": urls}
 	if len(overrides) > 0 {

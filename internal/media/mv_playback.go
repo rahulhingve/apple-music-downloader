@@ -137,69 +137,71 @@ func (d *Downloader) mvRenditions(ctx context.Context, id string, master mvstrea
 	if err != nil {
 		return mvPair{}, err
 	}
-	keyCache := mvstream.KeyCacheFromContext(ctx)
-	compat := compatibleDevicesForVariant(devices, v, p.video)
-	// Prefer a compatible device whose key is already warm in the session
-	// cache so failover credentials don't pay a failing primary roundtrip on
-	// every quality switch.
-	if keyCache != nil {
-		for _, dev := range compat {
-			if ck := contentKeyCacheID(dev, p.video); ck != "" {
-				if cached, ok := keyCache.Peek(ck); ok && len(cached.Key) > 0 {
-					p.videoKey = cached.Key
-					p.device = dev
-					break
-				}
-			}
-		}
-	}
 	live := d.liveProvider(ctx)
 	if live == nil {
 		return mvPair{}, wrapper.ErrUnavailable
-	}
-	if len(p.videoKey) == 0 {
-		for _, dev := range compat {
-			p.videoKey, err = acquireContentKeyCached(ctx, live, id, p.video, dev, keyCache)
-			if err == nil && len(p.videoKey) > 0 {
-				p.device = dev
-				break
-			}
-			if ctx.Err() != nil || isAccountFatalError(err) {
-				return mvPair{}, err
-			}
-			if d.drmStore != nil {
-				d.drmStore.RecheckAfterRefusal(dev.Credential, err)
-			}
-		}
 	}
 	fpOpts := amcore.FairPlayMusicVideoKeyOptions{
 		KeyServerURL: master.KeyServerURL,
 		KeyCertURL:   master.KeyCertURL,
 	}
 	var videoFPKeyURI string
-	if len(p.videoKey) == 0 {
-		if fp, ok := d.fairPlayProviderFor(ctx); ok && v.AllowsDRM(hls.FairPlayKeyFormat, false) {
-			if fpKey, hasFP := p.video.KeyFor(hls.FairPlayKeyFormat); hasFP && strings.TrimSpace(fpKey.URI) != "" {
-				k, iv, fpErr := acquireFairPlayKey(ctx, fp, id, fpKey.URI, fpOpts, refresh)
-				if fpErr == nil {
-					p.videoKey, p.videoIV = k, iv
-					p.fairPlay = true
-					videoFPKeyURI = strings.TrimSpace(fpKey.URI)
-					err = nil
-				} else {
-					if ctx.Err() != nil || isAccountFatalError(fpErr) {
-						return mvPair{}, fpErr
+	if len(p.video.Keys) > 0 {
+		keyCache := mvstream.KeyCacheFromContext(ctx)
+		compat := compatibleDevicesForVariant(devices, v, p.video)
+		// Prefer a compatible device whose key is already warm in the session
+		// cache so failover credentials don't pay a failing primary roundtrip on
+		// every quality switch.
+		if keyCache != nil {
+			for _, dev := range compat {
+				if ck := contentKeyCacheID(dev, p.video); ck != "" {
+					if cached, ok := keyCache.Peek(ck); ok && len(cached.Key) > 0 {
+						p.videoKey = cached.Key
+						p.device = dev
+						break
 					}
-					err = fpErr
 				}
 			}
 		}
-	}
-	if err != nil {
-		return mvPair{}, err
-	}
-	if len(p.videoKey) == 0 {
-		return mvPair{}, fmt.Errorf("no compatible DRM credential for %dx%d %s", v.Width, v.Height, v.Codecs)
+		if len(p.videoKey) == 0 {
+			for _, dev := range compat {
+				p.videoKey, err = acquireContentKeyCached(ctx, live, id, p.video, dev, keyCache)
+				if err == nil && len(p.videoKey) > 0 {
+					p.device = dev
+					break
+				}
+				if ctx.Err() != nil || isAccountFatalError(err) {
+					return mvPair{}, err
+				}
+				if d.drmStore != nil {
+					d.drmStore.RecheckAfterRefusal(dev.Credential, err)
+				}
+			}
+		}
+		if len(p.videoKey) == 0 {
+			if fp, ok := d.fairPlayProviderFor(ctx); ok && v.AllowsDRM(hls.FairPlayKeyFormat, false) {
+				if fpKey, hasFP := p.video.KeyFor(hls.FairPlayKeyFormat); hasFP && strings.TrimSpace(fpKey.URI) != "" {
+					k, iv, fpErr := acquireFairPlayKey(ctx, fp, id, fpKey.URI, fpOpts, refresh)
+					if fpErr == nil {
+						p.videoKey, p.videoIV = k, iv
+						p.fairPlay = true
+						videoFPKeyURI = strings.TrimSpace(fpKey.URI)
+						err = nil
+					} else {
+						if ctx.Err() != nil || isAccountFatalError(fpErr) {
+							return mvPair{}, fpErr
+						}
+						err = fpErr
+					}
+				}
+			}
+		}
+		if err != nil {
+			return mvPair{}, err
+		}
+		if len(p.videoKey) == 0 {
+			return mvPair{}, fmt.Errorf("no compatible DRM credential for %dx%d %s", v.Width, v.Height, v.Codecs)
+		}
 	}
 	if done != nil {
 		<-done

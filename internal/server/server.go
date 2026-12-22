@@ -565,6 +565,9 @@ func Run(ctx context.Context, opts Options) (err error) {
 	if err != nil {
 		return fmt.Errorf("open drm store: %w", err)
 	}
+	if err := drmStore.EnsureBuiltinPlayReady(); err != nil {
+		return fmt.Errorf("seed built-in PlayReady device: %w", err)
+	}
 	defer drmStore.Close()
 	downloader.SetDRM(drmStore, wrapperClient)
 	apiServer, err := api.New(api.Deps{
